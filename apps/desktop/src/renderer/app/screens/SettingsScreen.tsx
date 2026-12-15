@@ -5,6 +5,9 @@ import { formatHistoryTime } from "../helpers";
 import type { Workspace } from "@openapi-collection-studio/core";
 import { AIConnections } from "./AIConnections";
 
+const categories = ["General", "Appearance", "Data management", "AI connections", "Network"];
+const sectionId = (name: string) => `settings-${name.toLowerCase().replaceAll(" ", "-")}`;
+
 export function SettingsScreen({
   settings,
   onChange,
@@ -40,7 +43,15 @@ export function SettingsScreen({
         <div className="pane__header">
           <h2>Settings</h2>
         </div>
-        <h3>Workspace</h3>
+        <nav className="settings-index" aria-label="Settings sections">
+          {categories.map((name) => <button key={name} type="button" className="secondary-button" onClick={() => {
+            const heading = document.getElementById(sectionId(name));
+            heading?.scrollIntoView({ block: "start" });
+            heading?.focus({ preventScroll: true });
+          }}>{name}</button>)}
+        </nav>
+        <section aria-labelledby={sectionId("General")}>
+        <h3 id={sectionId("General")} tabIndex={-1}>General</h3>
         <label className="field">
           <span>Workspace name</span>
           <input onChange={(event) => onWorkspaceNameChange(event.target.value)} value={workspaceName} />
@@ -49,7 +60,9 @@ export function SettingsScreen({
           <Plus size={16} />
           New workspace
         </button>
-        <h3>Appearance</h3>
+        </section>
+        <section aria-labelledby={sectionId("Appearance")}>
+        <h3 id={sectionId("Appearance")} tabIndex={-1}>Appearance</h3>
         <label className="field">
           <span>Color theme</span>
           <select
@@ -75,7 +88,18 @@ export function SettingsScreen({
           </select>
         </label>
         <p>Appearance choices are saved in this local workspace profile. Compact is the default for a denser editor.</p>
-        <h3>Data management</h3>
+        <label className="field">
+          <span>Sensitive response display</span>
+          <select aria-label="Sensitive response display" value={settings.sensitiveResponseDisplay ?? "masked"}
+            onChange={(event) => onChange({ sensitiveResponseDisplay: event.target.value === "original" ? "original" : "masked" })}>
+            <option value="masked">Masked by default</option>
+            <option value="original">Original by default</option>
+          </select>
+          <small>Original may show credentials on screen. You can switch views on any response. The regular Copy button still masks credentials.</small>
+        </label>
+        </section>
+        <section aria-labelledby={sectionId("Data management")}>
+        <h3 id={sectionId("Data management")} tabIndex={-1}>Data management</h3>
         <p>Backups include collections, environments, settings, and secret values. Store exported files securely.</p>
         <div className="settings-actions">
           <button className="secondary-button" onClick={onExportBackup} type="button">
@@ -111,8 +135,12 @@ export function SettingsScreen({
         <div className="status-box status-box--warning">
           Restoring replaces the current workspace after creating a local safety copy. Deleting data is permanent.
         </div>
-        <AIConnections settings={settings} onChange={onChange} workspace={workspace} />
-        <h3>Requests</h3>
+        </section>
+        <section id={sectionId("AI connections")} aria-label="AI connections" tabIndex={-1}>
+          <AIConnections settings={settings} onChange={onChange} workspace={workspace} />
+        </section>
+        <section aria-labelledby={sectionId("Network")}>
+        <h3 id={sectionId("Network")} tabIndex={-1}>Network</h3>
         <label className="field">
           <span>Request timeout (ms)</span>
           <input
@@ -150,6 +178,7 @@ export function SettingsScreen({
             TLS certificate verification is disabled for outgoing requests. Only enable this on trusted internal networks.
           </div>
         )}
+        </section>
       </div>
     </section>
   );

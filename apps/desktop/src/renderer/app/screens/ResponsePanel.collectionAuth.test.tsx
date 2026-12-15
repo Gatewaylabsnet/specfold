@@ -7,7 +7,10 @@ import type { ResponseState } from "../types";
 import { RequestAuthFields } from "./RequestAuthFields";
 import { ResponsePanel } from "./ResponsePanel";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function tokenResponse(token: string): ResponseState {
   const body = JSON.stringify({ access_token: token, token_type: "Bearer", expires_in: 120, echo: token });
@@ -59,7 +62,7 @@ it("opens and masks response content before collapsed token controls, including 
   await user.click(screen.getByRole("button", { name: /^Body$/ }));
   expect(response.textContent).toContain(original);
   await user.click(screen.getByRole("button", { name: /^Save example$/ }));
-  expect(input.onSaveResponseExample).toHaveBeenCalledWith(input.response);
+  expect(input.onSaveResponseExample).toHaveBeenCalledWith(input.response, true);
   response.open = false;
   const fresh = "SYNTHETIC_FRESH_TOKEN";
   rerender(<ResponsePanel {...input} response={tokenResponse(fresh)} />);
@@ -76,6 +79,39 @@ it("keeps opaque or malformed issuer response bodies hidden until intentionally 
   expect(container.textContent).not.toContain(opaque);
   fireEvent.click(screen.getByRole("button", { name: /^Reveal sensitive response$/ }));
   expect(container.querySelector("pre")?.textContent).toBe(opaque);
+});
+
+it("honors the original-view preference, allows local masking, and separates original clipboard consent", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockClear();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    const original = "FIXTURE_TOKEN_ORIGINAL";
+    const input = props(tokenResponse(original));
+    const { container, rerender } = render(<ResponsePanel {...input} sensitiveResponseDisplay="original" />);
+    const body = () => container.querySelector("pre")?.textContent;
+    expect(body()).toContain(original);
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith(expect.not.stringContaining(original));
+    await user.click(screen.getByRole("button", { name: "Copy original" }));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Copy original" }));
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining(original));
+
+    await user.click(screen.getByRole("button", { name: "Mask sensitive response" }));
+    expect(body()).toContain("[REDACTED]");
+    expect(body()).not.toContain(original);
+    expect(screen.queryByRole("button", { name: "Copy original" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Reveal sensitive response" }));
+    expect(body()).toContain(original);
+    await user.click(screen.getByRole("button", { name: "Mask sensitive response" }));
+
+    rerender(<ResponsePanel {...input} response={tokenResponse("FIXTURE_NEXT_TOKEN")} sensitiveResponseDisplay="original" />);
+    expect(body()).toContain("FIXTURE_NEXT_TOKEN");
+  } finally {
+    confirm.mockRestore();
+    writeText.mockRestore();
+  }
 });
 
 it("keeps actionable missing variable names visible for a request that was not sent", () => {

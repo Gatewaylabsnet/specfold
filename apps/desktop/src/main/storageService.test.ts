@@ -45,6 +45,19 @@ function workspaceWithSecret(name: string, secret: string): Workspace {
 }
 
 describe("storage service", () => {
+  it("distinguishes an older profile without a response display choice from a saved choice", async () => {
+    const userData = await testDirectory();
+    const paths = storagePaths(userData);
+    const service = createStorageService({ paths, secureStorage: secureStorage(), appVersion: "1.1.0" });
+    await writeFile(paths.settings, "{}", "utf8");
+    const defaults = await service.loadSettings();
+    expect(defaults.sensitiveResponseDisplay).toBeUndefined();
+    await service.saveSettings({ ...defaults, sensitiveResponseDisplay: "masked" });
+    expect((await service.loadSettings()).sensitiveResponseDisplay).toBe("masked");
+    await service.saveSettings({ ...defaults, sensitiveResponseDisplay: "original" });
+    expect((await service.loadSettings()).sensitiveResponseDisplay).toBe("original");
+  });
+
   it("round-trips a complete backup and re-encrypts restored secrets", async () => {
     const userData = await testDirectory();
     const paths = storagePaths(userData);

@@ -8,6 +8,7 @@ import { RequestWorkspace } from "./app/screens/RequestEditor";
 import { useStudioController } from "./app/useStudioController";
 import { useEditorShortcuts, useUnsavedExitWarning } from "./app/useEditorShortcuts";
 import { AgentReviewDialog } from "./app/AgentReviewDialog";
+import { ResponseDisplayPrompt } from "./app/ResponseDisplayPrompt";
 import type { Screen } from "./app/types";
 
 const AboutDialog = lazy(() =>
@@ -35,6 +36,7 @@ export function App() {
   const [localDataInfo, setLocalDataInfo] = useState<LocalDataInfo>();
   const [workflowBusy, setWorkflowBusy] = useState(false);
   const [workflowDirty, setWorkflowDirty] = useState(false);
+  const [schemaCollectionId, setSchemaCollectionId] = useState<string>();
   const closeAbout = useCallback(() => {
     setIsAboutOpen(false);
     setUpdateCheckRequestId(0);
@@ -44,7 +46,7 @@ export function App() {
     selectedRequestId, setSelectedRequestId, requestTab, setRequestTab, response, setResponse,
     responseHistory, setResponseHistory, isSending, setIsSending, importText, setImportText,
     postmanFolderSource, setPostmanFolderSource, postmanFolderPath, setPostmanFolderPath,
-    importUrl, setImportUrl, isFetchingImport, setIsFetchingImport, importOperations,
+    importUrl, setImportUrl, isFetchingImport, setIsFetchingImport, importOperations, importDetection,
     setImportOperations, selectedImportKeys, setSelectedImportKeys, lastImportIndexRef,
     grouping, setGrouping, importVariablesAsEnvironment, setImportVariablesAsEnvironment,
     importError, setImportError, importSummary, setImportSummary, importWarnings, setImportWarnings,
@@ -53,7 +55,7 @@ export function App() {
     setIncludeAllComponents, includeExamples, setIncludeExamples, pruneUnusedComponents,
     setPruneUnusedComponents, preferSourceOperation, setPreferSourceOperation, savedExportPath,
     setSavedExportPath, savedBackupPath, setSavedBackupPath, saveStatus, setSaveStatus,
-    settings, setSettings, notice, setNotice, activeCollection, activeRequestLocation,
+    settings, setSettings, settingsLoaded, notice, setNotice, activeCollection, activeRequestLocation,
     activeRequest, activeEnvironment, exportResult, exportContent, mutateWorkspace,
     secureStorageAvailable, saveWorkspaceNow, replaceSavedWorkspace,
     createNewWorkspace, addCollection, addFolder, addRequest, updateActiveRequest, moveActiveRequest,
@@ -72,6 +74,7 @@ export function App() {
       if (workflowDirty && !window.confirm("Discard the unsaved changes in this workflow? Stored profiles and credentials are kept.")) return;
       setWorkflowDirty(false);
     }
+    setSchemaCollectionId(undefined);
     setScreen(next);
   }, [screen, setNotice, setScreen, workflowBusy, workflowDirty]);
   const activeFolder =
@@ -145,7 +148,7 @@ export function App() {
           </button>
           <span className={`save-status save-status--${saveStatus}`}>{saveStatusLabel(saveStatus)}</span>
           <button className={screen === "workflow" ? "secondary-button is-active" : "secondary-button"}
-            type="button" disabled={workflowBusy || isSending} onClick={() => navigate("workflow")}>Test workflow</button>
+            type="button" disabled={workflowBusy || isSending} onClick={() => navigate("workflow")}>Guided tests</button>
           {!!agentConnection?.pending.length && <button className="secondary-button" type="button"
             disabled={screen === "workflow"}
             onClick={() => void openAgentReview(agentConnection.pending[0].planId)}>Review changes ({agentConnection.pending.length})</button>}
@@ -162,11 +165,15 @@ export function App() {
         </div>
       </header>
 
+      {settingsLoaded && settings.sensitiveResponseDisplay === undefined && (
+        <ResponseDisplayPrompt onChoose={(sensitiveResponseDisplay) => updateSettings({ sensitiveResponseDisplay })} />
+      )}
+
       {notice && (
-        <div className="notice-banner">
+        <div className="notice-banner" role="status">
           <span>{notice}</span>
-          <button className="icon-button" onClick={() => setNotice(undefined)} type="button">
-            x
+          <button className="icon-button" aria-label="Dismiss notice" onClick={() => setNotice(undefined)} type="button">
+            ×
           </button>
         </div>
       )}
@@ -183,7 +190,7 @@ export function App() {
           onAddApinizerJwtRequest={() => addRequest("apinizer-jwt")}
           onAddOAuthClientRequest={() => addRequest("oauth-client")}
           onAddOAuthPasswordRequest={() => addRequest("oauth-password")}
-          onAddCollection={addCollection}
+          onAddCollection={() => addCollection()}
           onAddFolder={addFolder}
           onAddJwtRequest={() => addRequest("jwt")}
           onAddRequest={() => addRequest("blank")}
@@ -191,7 +198,10 @@ export function App() {
           selectedRequestId={selectedRequestId}
           screen={screen}
           onScreenChange={navigate}
-          treeActions={treeActions}
+          treeActions={{ ...treeActions, onUpdateSchema: (collectionId) => {
+            setSchemaCollectionId(collectionId);
+            setScreen("import");
+          } }}
           workspace={workspace}
         />}
         <main className="workspace-main">
@@ -207,6 +217,7 @@ export function App() {
             importError={importError}
             importSummary={importSummary}
             importWarnings={importWarnings}
+            detectedSource={importDetection}
             importTargetCollectionId={importTargetCollectionId}
             importDiff={importDiff}
             collections={workspace.collections}
@@ -234,11 +245,15 @@ export function App() {
             onOpenPostmanFolder={openPostmanFolder}
             onPreview={handlePreviewImport}
             onPreviewSchemaUpdate={previewSchemaUpdate}
+            schemaCollectionId={schemaCollectionId}
+            onCloseSchemaUpdate={() => { setSchemaCollectionId(undefined); setScreen("editor"); }}
             onTextChange={(value) => {
               setPostmanFolderSource(undefined);
               setPostmanFolderPath("");
               setImportVariablesAsEnvironment(false);
               setImportWarnings([]);
+              setImportError("");
+              setImportSummary("");
               setImportDiff(undefined);
               setImportText(value);
             }}
@@ -247,7 +262,7 @@ export function App() {
         )}
         {screen === "editor" &&
           (workspace.collections.length === 0 ? (
-            <WelcomeMain onImport={() => setScreen("import")} onNewCollection={addCollection} />
+            <WelcomeMain onImport={() => setScreen("import")} onNewRequest={() => addCollection(true)} />
           ) : (
             <RequestWorkspace
               activeCollection={activeCollection}
@@ -267,6 +282,7 @@ export function App() {
               onSend={sendActiveRequest}
               onCopyCurl={copyActiveRequestAsCurl}
               onConfigureRouting={() => setScreen("environments")}
+              onOpenRequest={(requestId) => activeCollection && treeActions.onSelectRequest(requestId, activeCollection.id)}
               onUpdateFolderTokenVariable={(folderId, variableName) =>
                 activeCollection && mutateWorkspace((draft) => {
                   const collection = draft.collections.find(
@@ -294,6 +310,7 @@ export function App() {
               onSaveResponseExample={saveResponseAsExample}
               environmentVariableNames={activeEnvironment?.variables.map((variable) => variable.name) ?? []}
               responseHistory={selectedRequestId ? responseHistory[selectedRequestId] ?? [] : []}
+              sensitiveResponseDisplay={settings.sensitiveResponseDisplay}
               requestTab={requestTab}
               response={response}
             />

@@ -33,6 +33,8 @@ export function normalizeSettings(value: unknown): AppSettings {
       ? input.theme : DEFAULT_SETTINGS.theme,
     fontSize: input.fontSize === "compact" || input.fontSize === "default" || input.fontSize === "large"
       ? input.fontSize : DEFAULT_SETTINGS.fontSize,
+    ...(input.sensitiveResponseDisplay === "masked" || input.sensitiveResponseDisplay === "original"
+      ? { sensitiveResponseDisplay: input.sensitiveResponseDisplay } : {}),
     agentNetworkEnabled: input.agentNetworkEnabled === true,
     agentEnabled: input.agentEnabled === true,
     agentNetworkMode: input.agentNetworkMode === "session" ? "session" : "ask"

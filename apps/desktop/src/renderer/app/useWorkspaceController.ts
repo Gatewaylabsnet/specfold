@@ -50,15 +50,18 @@ export function useWorkspaceController(state: StudioState) {
     setResponse(undefined);
   };
 
-  const addCollection = () => {
+  const addCollection = (withRequest = false) => {
     const collection = createCollection("New Collection");
+    const request = withRequest ? createRequest({ name: "New Request" }) : undefined;
+    if (request) collection.requests.push(request);
     applyEnvironmentBaseUrlToCollection(collection, activeEnvironment);
     mutateWorkspace((draft) => {
       draft.collections.push(collection);
     });
     setActiveCollectionId(collection.id);
     setSelectedFolderId(undefined);
-    setSelectedRequestId(undefined);
+    setSelectedRequestId(request?.id);
+    setResponse(undefined);
     setScreen("editor");
   };
 

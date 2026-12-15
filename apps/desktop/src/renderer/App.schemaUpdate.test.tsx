@@ -50,10 +50,10 @@ function fixture() {
 
 async function openReview({ api, source, collection }: ReturnType<typeof fixture>) {
   const { user } = await renderApp(api);
-  await user.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: "Import" }));
-  await user.click(await screen.findByRole("button", { name: "Update schemas and keep request data" }));
+  await user.click(screen.getByTitle(`Actions for ${collection.name}`));
+  await user.click(await screen.findByRole("button", { name: "Update OpenAPI schemas" }));
   expect(screen.queryByRole("button", { name: "Fetch" })).toBeNull();
-  await user.selectOptions(screen.getByRole("combobox", { name: "Existing OpenAPI collection" }), collection.id);
+  await user.selectOptions(await screen.findByRole("combobox", { name: "Existing OpenAPI collection" }), collection.id);
   const input = screen.getByRole("textbox", { name: "Updated OpenAPI document" });
   await user.click(input);
   await user.paste(source);

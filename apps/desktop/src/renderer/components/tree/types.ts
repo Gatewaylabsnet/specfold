@@ -11,6 +11,7 @@ export interface DropTarget {
 
 export interface TreeActions {
   onSelectCollection(collectionId: string): void;
+  onUpdateSchema?(collectionId: string): void;
   onSelectFolder(folderId: string, collectionId: string): void;
   onSelectRequest(requestId: string, collectionId: string): void;
   onRenameCollection(collectionId: string, name: string): void;

@@ -1,5 +1,6 @@
 import { Download, FolderPlus, Import, Play } from "lucide-react";
 import { useState } from "react";
+import { looksLikeCurl } from "@openapi-collection-studio/core";
 import type { Collection, GroupingStrategy, ImportOperationSummary, ReimportDiff } from "@openapi-collection-studio/core";
 import { SchemaUpdateScreen, type PreviewSchemaUpdate } from "./SchemaUpdateScreen";
 
@@ -11,6 +12,7 @@ export function ImportScreen({
   grouping,
   importSummary,
   importWarnings,
+  detectedSource,
   collections,
   importTargetCollectionId,
   importDiff,
@@ -26,6 +28,8 @@ export function ImportScreen({
   onOpenFile,
   onOpenPostmanFolder,
   onPreviewSchemaUpdate,
+  schemaCollectionId,
+  onCloseSchemaUpdate,
   onGroupingChange,
   onPreview,
   onImport,
@@ -39,6 +43,7 @@ export function ImportScreen({
   grouping: GroupingStrategy;
   importSummary: string;
   importWarnings: string[];
+  detectedSource?: { label?: string; count?: number; collections?: number; issue?: string };
   collections: Collection[];
   importTargetCollectionId: string;
   importDiff?: ReimportDiff;
@@ -54,6 +59,8 @@ export function ImportScreen({
   onOpenFile(): void;
   onOpenPostmanFolder(): void;
   onPreviewSchemaUpdate?: PreviewSchemaUpdate;
+  schemaCollectionId?: string;
+  onCloseSchemaUpdate?(): void;
   onGroupingChange(value: GroupingStrategy): void;
   onPreview(): void;
   onImport(): void;
@@ -61,13 +68,20 @@ export function ImportScreen({
   postmanFolderPath: string;
 }) {
   const [schemaUpdate, setSchemaUpdate] = useState(false);
+  const hasSource = Boolean(importText.trim() || postmanFolderPath);
+  const isCurl = !postmanFolderPath && looksLikeCurl(importText);
+  const target = collections.find(({ id }) => id === importTargetCollectionId);
+  const reading = hasSource && !postmanFolderPath && !isCurl && !detectedSource;
+  const multipleSourceCollections = (detectedSource?.collections ?? 0) > 1;
+  const activeOperations = !reading && !detectedSource?.issue && !isCurl && !postmanFolderPath ? operations : [];
+  const count = isCurl ? 1 : activeOperations.length ? selectedOperationKeys.size : detectedSource?.count ?? 0;
   const importDisabled =
-    (!importText.trim() && !postmanFolderPath) ||
-    (operations.length > 0 && selectedOperationKeys.size === 0);
+    !hasSource || reading || Boolean(detectedSource?.issue) || Boolean(multipleSourceCollections && target) ||
+    (activeOperations.length > 0 && selectedOperationKeys.size === 0);
 
-  if (schemaUpdate && onPreviewSchemaUpdate) {
-    return <SchemaUpdateScreen collections={collections} initialCollectionId={importTargetCollectionId}
-      onPreview={onPreviewSchemaUpdate} onBack={() => setSchemaUpdate(false)} />;
+  if ((schemaUpdate || schemaCollectionId) && onPreviewSchemaUpdate) {
+    return <SchemaUpdateScreen key={schemaCollectionId} collections={collections} initialCollectionId={schemaCollectionId ?? importTargetCollectionId}
+      onPreview={onPreviewSchemaUpdate} onBack={schemaCollectionId ? onCloseSchemaUpdate ?? (() => setSchemaUpdate(false)) : () => setSchemaUpdate(false)} />;
   }
 
   return (
@@ -80,21 +94,18 @@ export function ImportScreen({
               <FolderPlus size={16} />
               Open file
             </button>
-            <button className="secondary-button" onClick={onOpenPostmanFolder} type="button">
-              <FolderPlus size={16} />
-              Postman v3 folder
-            </button>
-            <button className="secondary-button" onClick={onPreview} type="button">
+            <button className="secondary-button" disabled={!hasSource} onClick={onPreview} type="button">
               <Play size={16} />
               Preview
             </button>
-            <button className="primary-button" disabled={importDisabled} onClick={onImport} type="button">
+            <button className="primary-button" aria-describedby={hasSource ? "import-destination-summary" : undefined} disabled={importDisabled} onClick={onImport} type="button">
               <Import size={16} />
-              Import
-              {operations.length > 0 && ` (${selectedOperationKeys.size})`}
+              {count ? `Import ${count} request${count === 1 ? "" : "s"}` : "Import"}
             </button>
           </div>
         </div>
+        {hasSource && <p id="import-destination-summary" className="ops-hint">Destination: {target?.name ?? (isCurl ? "New collection: Imported Requests" : "New collection from source")}</p>}
+        {reading && <p role="status" className="ops-hint">Reading the source…</p>}
         <div className="import-url-row">
           <input
             aria-label="Import from URL"
@@ -123,28 +134,30 @@ export function ImportScreen({
           </div>
         )}
         <textarea
+          aria-label="API specification or collection"
           className="source-textarea"
           onChange={(event) => onTextChange(event.target.value)}
-          placeholder="Paste OpenAPI 3.x, Swagger 2.0, Postman v2, Insomnia JSON, HAR, .http/.rest, Specfold Collection JSON, or a curl command — or load a file, URL, or Postman v3 folder above"
+          placeholder="Paste an API specification, collection, HTTP file, or cURL command"
           spellCheck={false}
           value={importText}
         />
       </div>
       <aside className="side-panel">
-        <h3>Grouping</h3>
+        <h3>Import review</h3>
+        {!hasSource && <p>Open a file, fetch a URL, or paste your API. Specfold recognizes OpenAPI, Postman, Insomnia, HAR, HTTP, and cURL.</p>}
+        {hasSource && <>
+        {(isCurl || detectedSource?.label) && <p className="ops-hint">Detected: {isCurl ? "cURL command" : detectedSource?.label}</p>}
         <label className="field import-target">
           <span>Import destination</span>
-          <select onChange={(event) => onImportTargetChange(event.target.value)} value={importTargetCollectionId}>
+          <select aria-label="Import destination" onChange={(event) => onImportTargetChange(event.target.value)} value={importTargetCollectionId}>
             <option value="">Create a new collection (recommended)</option>
             {collections.map((collection) => (
-              <option key={collection.id} value={collection.id}>Update {collection.name} safely</option>
+              <option key={collection.id} value={collection.id} disabled={multipleSourceCollections}>{isCurl ? "Add to" : "Update"} {collection.name}{isCurl ? "" : " safely"}</option>
             ))}
           </select>
-          <small>Safe update matches operations, adds new ones, and never deletes existing requests.</small>
+          <small>{isCurl ? "The request is added to the selected collection." : "Safe update matches operations, adds new ones, and never deletes existing requests."}</small>
         </label>
-        {onPreviewSchemaUpdate && <button className="secondary-button" onClick={() => setSchemaUpdate(true)} type="button">
-          Update schemas and keep request data
-        </button>}
+        {multipleSourceCollections && <p className="ops-hint">This source contains multiple collections. Import them as new collections.</p>}
         {importTargetCollectionId && importDiff && (
           <div className="reimport-diff" role="status">
             <strong>Safe re-import preview</strong>
@@ -156,7 +169,16 @@ export function ImportScreen({
             </details>}
           </div>
         )}
-        <h3>Variables</h3>
+        </>}
+        <details className="import-options">
+        <summary>Advanced options</summary>
+        <button className="secondary-button" onClick={onOpenPostmanFolder} type="button"><FolderPlus size={16} />Postman v3 folder</button>
+        {onPreviewSchemaUpdate && collections.some(({ openApi }) => openApi?.sourceFormat === "openapi3") &&
+          <button className="secondary-button" onClick={() => setSchemaUpdate(true)} type="button">
+          Update schemas and keep request data
+        </button>}
+        {hasSource && !isCurl && <>
+        <h3>Variables and grouping</h3>
         <label className="check-row">
           <input
             checked={importVariablesAsEnvironment}
@@ -192,18 +214,20 @@ export function ImportScreen({
           />
           <span>Single folder</span>
         </label>
-        {operations.length > 0 && (
+        </>}
+        </details>
+        {activeOperations.length > 0 && (
           <>
             <div className="ops-header">
               <h3>Operations</h3>
               <span className="ops-count">
-                {selectedOperationKeys.size}/{operations.length} selected
+                {selectedOperationKeys.size}/{activeOperations.length} selected
               </span>
             </div>
             <div className="button-row ops-actions">
               <button
                 className="secondary-button"
-                disabled={selectedOperationKeys.size === operations.length}
+                disabled={selectedOperationKeys.size === activeOperations.length}
                 onClick={() => onSelectAllOperations(true)}
                 type="button"
               >
@@ -220,7 +244,7 @@ export function ImportScreen({
             </div>
             <p className="ops-hint">Tip: Shift-click to select a range.</p>
             <div className="ops-list">
-              {operations.map((operation, index) => (
+              {activeOperations.map((operation, index) => (
                 <label
                   className="check-row ops-row"
                   key={operation.key}
@@ -243,9 +267,9 @@ export function ImportScreen({
             </div>
           </>
         )}
-        <div className={importError ? "status-box status-box--error" : "status-box"}>
-          {importError || importSummary || "Preview results appear here."}
-        </div>
+        {(importError || detectedSource?.issue || importSummary) && <div role={importError || detectedSource?.issue ? "alert" : "status"} className={importError || detectedSource?.issue ? "status-box status-box--error" : "status-box"}>
+          {importError || detectedSource?.issue || importSummary}
+        </div>}
         {importWarnings.length > 0 && (
           <section aria-label="Import Doctor" className="import-doctor">
             <div className="import-doctor__header">

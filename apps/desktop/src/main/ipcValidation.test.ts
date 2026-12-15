@@ -22,6 +22,10 @@ describe("IPC payload validation", () => {
       theme: "system",
       fontSize: "compact"
     }).theme).toBe("system");
+    expect(validateIpcSettings({
+      requestTimeoutMs: 30000, maxResponseBytes: 1024, allowInsecureTls: false,
+      theme: "system", fontSize: "compact", sensitiveResponseDisplay: "original"
+    }).sensitiveResponseDisplay).toBe("original");
   });
 
   it("rejects malformed structured payloads", () => {
@@ -34,6 +38,10 @@ describe("IPC payload validation", () => {
       fontSize: "compact"
     })).toThrow("Invalid settings");
     expect(() => validateSendRequestPayload({ request: null })).toThrow("Invalid request");
+    expect(() => validateIpcSettings({
+      requestTimeoutMs: 30000, maxResponseBytes: 1024, allowInsecureTls: false,
+      theme: "system", fontSize: "compact", sensitiveResponseDisplay: true
+    })).toThrow("Invalid settings");
   });
 
   it("bounds strings crossing the IPC boundary", () => {

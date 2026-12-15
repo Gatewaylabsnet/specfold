@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { findRequest, flattenFolders } from "@openapi-collection-studio/core";
-import { CollectionNode } from "./tree/nodes";
+import { CollectionNode, collectionMatches } from "./tree/nodes";
 import type { CollectionTreeProps, DragState, TreeContext } from "./tree/types";
 
 export type { DragKind, DropTarget, TreeActions } from "./tree/types";
@@ -26,6 +26,7 @@ export function CollectionTree(props: CollectionTreeProps) {
   const previousSelectedFolderId = useRef<string>();
   const previousSelectedRequestId = useRef<string>();
   const query = search.trim().toLowerCase();
+  const visibleCollections = collections.filter((collection) => collectionMatches(collection, query));
 
   useEffect(() => {
     if (!activeCollectionId) return;
@@ -127,11 +128,11 @@ export function CollectionTree(props: CollectionTreeProps) {
         <Search size={14} />
         <input id="request-search" aria-label="Search requests" onChange={(event) => setSearch(event.target.value)} placeholder="Search requests..." value={search} />
         {search && (
-          <button className="tree-search__clear" onClick={() => setSearch("")} title="Clear search" type="button"><X size={13} /></button>
+          <button className="tree-search__clear" aria-label="Clear search" onClick={() => setSearch("")} title="Clear search" type="button"><X size={13} /></button>
         )}
       </div>
       <div className="tree">
-        {collections.map((collection) => (
+        {visibleCollections.map((collection) => (
           <CollectionNode
             collection={collection}
             context={context}
@@ -141,8 +142,9 @@ export function CollectionTree(props: CollectionTreeProps) {
           />
         ))}
         {collections.length === 0 && (
-          <div className="tree-empty">No collections yet. Import an OpenAPI document or create one.</div>
+          <div className="tree-empty">No collections yet. Import an API or create a request.</div>
         )}
+        {query && collections.length > 0 && visibleCollections.length === 0 && <p className="tree-empty" role="status">No matching requests or folders. Try a different search or clear it.</p>}
       </div>
     </div>
   );

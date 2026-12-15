@@ -27,6 +27,7 @@ export function validateIpcSettings(value: unknown): AppSettings {
       (value.agentNetworkEnabled !== undefined && typeof value.agentNetworkEnabled !== "boolean") ||
       (value.agentEnabled !== undefined && typeof value.agentEnabled !== "boolean") ||
       (value.agentNetworkMode !== undefined && !isOneOf(value.agentNetworkMode, ["ask", "session"])) ||
+      (value.sensitiveResponseDisplay !== undefined && !isOneOf(value.sensitiveResponseDisplay, ["masked", "original"])) ||
       !isOneOf(value.theme, ["system", "light", "dark"]) ||
       !isOneOf(value.fontSize, ["compact", "default", "large"])) {
     throw new Error("Invalid settings payload.");

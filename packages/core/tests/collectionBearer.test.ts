@@ -75,6 +75,16 @@ describe("automatic collection bearer policy", () => {
     expect(prepareEditorSend(service, env, collection).collectionTokenApplied).toBeUndefined();
   });
 
+  it("can disable automatic auth on one request without changing explicit headers", () => {
+    const { collection, env, service } = fixture();
+    service.auth = { type: "none", inherit: false };
+    expect(collectionBearerForRequest(service, env, collection)).toBeUndefined();
+    expect(prepareEditorSend(service, env, collection).headers).toEqual({});
+    service.headers.push(createKeyValue("Authorization", "Basic fixture"));
+    expect(prepareEditorSend(service, env, collection).headers).toEqual({ Authorization: "Basic fixture" });
+    expect(collection.autoAccessToken).toBeDefined();
+  });
+
   it("excludes issuer requests, recognized auth routes and explicit automatic-capture opt-outs", () => {
     const { collection, issuer, env, service } = fixture();
     for (const tokenRequest of [issuer, createJwtRequest(), createApinizerJwtRequest(), createOAuthTokenRequest()]) {

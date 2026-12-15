@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Plus, Send, Terminal, Trash2, Wand2 } from "lucide-react";
-import { collectionBearerForRequest, flattenFolders, folderAccessTokenVariable, isCollectionTokenIssuer, resolveCollectionTokenRequestUrl, type ApiRequest, type AuthConfig, type Collection, type Environment, type Folder, type HttpMethod } from "@openapi-collection-studio/core";
+import { Copy, Plus, Send, Trash2, Wand2 } from "lucide-react";
+import { collectionBearerForRequest, collectionTokenOrigin, findRequest, flattenFolders, folderAccessTokenVariable, isCollectionTokenIssuer, resolveCollectionTokenRequestUrl, type ApiRequest, type AuthConfig, type Collection, type Environment, type Folder, type HttpMethod } from "@openapi-collection-studio/core";
 import { KeyValueEditor } from "../../components/KeyValueEditor";
 import { HorizontalSplitPane } from "../../components/HorizontalSplitPane";
 import { methods } from "../types";
 import { activeRequestFolderId, authForType, tabLabel } from "../helpers";
-import { baseUrlRouting, resolveRoutePreview } from "../routing";
+import { baseUrlRouting, maskRouteAddress, resolveRoutePreview } from "../routing";
 import type { RequestTab, ResponseHistoryEntry, ResponseState } from "../types";
+import type { SensitiveResponseDisplay } from "../../../shared/contracts";
 import { RequestBodyEditor } from "./RequestBodyEditor";
 import { RequestAuthFields } from "./RequestAuthFields";
+import { RequestActions } from "./RequestActions";
 import { ResponsePanel } from "./ResponsePanel";
 import type { TokenBindingContext } from "./ResponseTokenBinding";
 import type { TokenBindingReview } from "../responseTokenBinding";
@@ -36,10 +38,12 @@ export function RequestWorkspace({
   onSend,
   onCopyCurl,
   onConfigureRouting,
+  onOpenRequest,
   onAssignResponseValue,
   onSaveResponseExample,
   environmentVariableNames,
   responseHistory,
+  sensitiveResponseDisplay,
   tokenBindingContext,
   onToggleCollectionTokenCapture,
   onBindToken
@@ -55,6 +59,7 @@ export function RequestWorkspace({
   folderOptions: ReturnType<typeof flattenFolders>;
   isSending: boolean;
   responseHistory: ResponseHistoryEntry[];
+  sensitiveResponseDisplay?: SensitiveResponseDisplay;
   tokenBindingContext?: Omit<TokenBindingContext, "folderId">;
   onToggleCollectionTokenCapture?(enabled: boolean): void;
   onBindToken?(review: TokenBindingReview): void;
@@ -69,8 +74,9 @@ export function RequestWorkspace({
   onSend(): void;
   onCopyCurl(): void;
   onConfigureRouting(): void;
-  onAssignResponseValue(path: string, variableName: string, folderId?: string): void;
-  onSaveResponseExample(response: ResponseState): void;
+  onOpenRequest(requestId: string): void;
+  onAssignResponseValue(response: ResponseState, path: string, variableName: string, secret: boolean, folderId?: string): void;
+  onSaveResponseExample(response: ResponseState, sensitive?: boolean): void;
   environmentVariableNames: string[];
 }) {
   const requestUrlInputRef = useRef<HTMLInputElement>(null);
@@ -99,8 +105,8 @@ export function RequestWorkspace({
     ? resolveRoutePreview(activeRequest, activeEnvironment, activeCollection, routingFolder, folderOptions)
     : undefined;
   const isTokenRequest = activeRequest ? isTokenEndpointRequest(activeRequest) : false;
-  const isIssuer = activeRequest ? isCollectionTokenIssuer(activeRequest,
-    resolveCollectionTokenRequestUrl(activeRequest, activeEnvironment, activeCollection, routingFolderPath)) : false;
+  const resolved = activeRequest && resolveCollectionTokenRequestUrl(activeRequest, activeEnvironment, activeCollection, routingFolderPath);
+  const isIssuer = activeRequest ? isCollectionTokenIssuer(activeRequest, resolved) : false;
   const collectionTokenVariable = activeRequest
     ? collectionBearerForRequest(activeRequest, activeEnvironment, activeCollection, routingFolderPath)
     : undefined;
@@ -108,22 +114,32 @@ export function RequestWorkspace({
     isTokenRequest && activeRequest && (
       !activeRequest.url.trim() ||
       routePreview?.missing.length ||
-      (!isAbsoluteUrl(activeRequest.url) && !routing?.effective)
+      routePreview?.routeNeeded
     )
   );
+  const authorizationHeader = activeRequest?.headers.some(({ key, enabled }) => enabled && key.trim().toLowerCase() === "authorization");
+  const binding = activeCollection?.autoTokenCaptureDisabled ? undefined : activeCollection?.autoAccessToken;
+  const issuer = binding && activeCollection && findRequest(activeCollection, binding.issuerRequestId);
+  const couldInherit = activeRequest?.auth.type === "none" && activeRequest.auth.inherit !== false &&
+    !authorizationHeader && !isIssuer && !inheritedTokenVariable && binding && resolved;
+  const sameOrigin = Boolean(binding && resolved && collectionTokenOrigin(resolved) === binding.origin);
+  const needsToken = Boolean(couldInherit && sameOrigin && !collectionTokenVariable && issuer);
   const requestAuthSummary = activeRequest
-    ? authSummary(activeRequest.auth, inheritedTokenVariable, collectionTokenVariable)
+    ? activeRequest.auth.type === "none" && authorizationHeader ? "Authorization header" :
+      needsToken ? "Collection token unavailable" :
+      couldInherit && !sameOrigin ? "Collection token not used for this origin" :
+      authSummary(activeRequest.auth, inheritedTokenVariable, collectionTokenVariable)
     : "No request selected";
 
   return (
-    <HorizontalSplitPane
+    <HorizontalSplitPane prioritizeBottom={Boolean(response || responseHistory.length)}
       top={<div className="request-panel">
-        {activeCollection && (
+        {activeCollection && !activeRequest && (
           <div className="base-url-panel base-url-panel--summary-only">
             <div className="base-url-panel__summary" role="note">
               <div className="base-url-panel__summary-copy">
                 <span>Resolved route</span>
-                <code title={routing?.effective}>{routing?.effective || "Not configured"}</code>
+                <code>{maskRouteAddress(routing?.effective ?? "", activeEnvironment) || "Not configured"}</code>
                 <small>{routing?.source}</small>
               </div>
               <button
@@ -187,11 +203,18 @@ export function RequestWorkspace({
               </div>
             )}
             {routePreview && (
-              <div className={routePreview.missing.length ? "request-route request-route--warning" : "request-route"} role="status">
-                <span>{routePreview.missing.length ? "Needs values" : "Will send"}</span>
-                <code title={routePreview.url}>{routePreview.url}</code>
-                {routePreview.missing.length > 0 && <small>Missing: {routePreview.missing.join(", ")}</small>}
-                {!routePreview.missing.length && (
+              <div className="request-route request-route--compact">
+                <div className="request-route__info" role="status">
+                  <span>{routePreview.missing.length ? "Needs values" : routePreview.routeNeeded ? "Destination not set" : "Will send"}</span>
+                  {routePreview.url && <code title={routePreview.url}>{routePreview.url}</code>}
+                  {routePreview.missing.length > 0 && <small>Missing: {routePreview.missing.join(", ")}</small>}
+                  {routePreview.url && <small>{isAbsoluteUrl(activeRequest.url) ? "Request URL" : routing?.source}</small>}
+                  <small title={activeEnvironmentName}><strong>Auth</strong> {requestAuthSummary}</small>
+                </div>
+                {needsToken && issuer && <button className="secondary-button" type="button" onClick={() => onOpenRequest(issuer.request.id)}>Open token request</button>}
+                {routePreview.routeNeeded && !tokenEndpointNeedsAttention && <button className="secondary-button" onClick={onConfigureRouting} type="button">Configure route</button>}
+                {routePreview.url && !isAbsoluteUrl(activeRequest.url) && <button className="secondary-button" onClick={onConfigureRouting} type="button">Edit route</button>}
+                {routePreview.url && (
                   <button
                     aria-label="Copy resolved URL"
                     className="secondary-button"
@@ -205,10 +228,6 @@ export function RequestWorkspace({
                 )}
               </div>
             )}
-            <div className="request-context" role="status">
-              <span><strong>Environment</strong> {activeEnvironmentName ?? "Not selected"}</span>
-              <span><strong>Auth</strong> {requestAuthSummary}</span>
-            </div>
             <div className="request-meta">
               <RequestNameInput
                 key={activeRequest.id}
@@ -219,22 +238,7 @@ export function RequestWorkspace({
                   })
                 }
               />
-              <select
-                aria-label="Move request"
-                onChange={(event) => onMoveRequest(event.target.value)}
-                value={activeRequestFolderId(activeCollection, activeRequest.id) ?? ""}
-              >
-                <option value="">Collection root</option>
-                {folderOptions.map(({ folder, path }) => (
-                  <option key={folder.id} value={folder.id}>
-                    {path.map((item) => item.name).join(" / ")}
-                  </option>
-                ))}
-              </select>
-              <button className="secondary-button" onClick={onCopyCurl} title="Copy as cURL" type="button">
-                <Terminal size={16} />
-                cURL
-              </button>
+              <RequestActions folderId={requestFolderId} folders={folderOptions} onMove={onMoveRequest} onCopy={onCopyCurl} />
             </div>
             <div className="request-tabs">
               {(["params", "auth", "headers", "body"] as RequestTab[]).map((tab) => (
@@ -301,7 +305,10 @@ export function RequestWorkspace({
         tokenBindingContext={tokenBindingContext ? { ...tokenBindingContext, folderId: routingFolder?.id } : undefined}
         onBindToken={onBindToken}
         tokenIssuer={isIssuer}
+        isSending={isSending}
+        activeEnvironmentId={activeEnvironment?.id}
         response={response}
+        sensitiveResponseDisplay={sensitiveResponseDisplay}
         history={responseHistory}
         onAssignResponseValue={onAssignResponseValue}
         onSaveResponseExample={onSaveResponseExample}
@@ -317,7 +324,7 @@ export function RequestWorkspace({
 }
 
 function authSummary(auth: AuthConfig, inheritedTokenVariable?: string, collectionTokenVariable?: string): string {
-  if (auth.type === "none") return collectionTokenVariable ? "Bearer · collection token" : "None";
+  if (auth.type === "none") return collectionTokenVariable ? "Bearer · collection token" : auth.inherit === false ? "No inherited auth" : "None";
   if (auth.type === "basic") return "Basic";
   if (auth.type === "apiKey") return `API key · ${auth.in}`;
   const folderReference = inheritedTokenVariable ? `{{${inheritedTokenVariable}}}` : undefined;
@@ -435,17 +442,21 @@ export function RequestTabPanel({
           <select
             onChange={(event) =>
               onUpdateRequest((request) => {
-                request.auth = authForType(event.target.value as AuthConfig["type"]);
+                request.auth = event.target.value === "no-inherit"
+                  ? { type: "none", inherit: false }
+                  : authForType(event.target.value as AuthConfig["type"]);
               })
             }
-            value={activeRequest.auth.type}
+            value={activeRequest.auth.type === "none" && activeRequest.auth.inherit === false ? "no-inherit" : activeRequest.auth.type}
           >
-            <option value="none">{collectionTokenVariable ? "Collection token (inherited)" : "None"}</option>
+            <option value="none">Inherit collection auth</option>
+            <option value="no-inherit">Do not inherit auth</option>
             <option value="bearer">Bearer token</option>
             <option value="basic">Basic</option>
             <option value="apiKey">API key</option>
           </select>
         </label>
+        {activeRequest.auth.type === "none" && activeRequest.auth.inherit === false && <p className="ops-hint">Automatic collection auth is off for this request. Explicit headers are unchanged.</p>}
         <RequestAuthFields
           auth={activeRequest.auth}
           collectionTokenVariable={collectionTokenVariable}

@@ -124,7 +124,7 @@ test("guided UI imports safely, obtains an issuer token, checks responses and ex
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
     }, sourcePath);
     await interceptConsent(app);
-    await page.getByRole("button", { name: "Test workflow", exact: true }).click();
+    await page.getByRole("button", { name: "Guided tests", exact: true }).click();
     await page.getByLabel("Profile name", { exact: true }).fill("Synthetic guided profile");
     await page.getByLabel("Base URL", { exact: true }).fill(origin);
     await page.getByLabel("Provider", { exact: true }).selectOption("apinizer");

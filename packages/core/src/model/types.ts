@@ -57,7 +57,7 @@ export interface RequestBody {
 }
 
 export type AuthConfig =
-  | { type: "none" }
+  | { type: "none"; inherit?: false }
   | { type: "bearer"; token: string }
   | { type: "basic"; username: string; password: string }
   | { type: "apiKey"; key: string; value: string; in: "header" | "query" };

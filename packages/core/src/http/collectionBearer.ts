@@ -68,7 +68,7 @@ export function collectionBearerAtRoute(
       typeof binding.issuerRequestId !== "string" || !binding.issuerRequestId ||
       typeof binding.variableName !== "string" || !/^[A-Za-z_][\w.-]{0,127}$/.test(binding.variableName) ||
       ["__proto__", "prototype", "constructor"].includes(binding.variableName) ||
-      request.auth.type !== "none" || request.id === binding.issuerRequestId ||
+      request.auth.type !== "none" || request.auth.inherit === false || request.id === binding.issuerRequestId ||
       folderAccessTokenVariable(folderPath) || isCollectionTokenIssuer(request, url) ||
       request.headers.some(({ key, enabled }) => enabled && ["authorization", "host", ":authority"].includes(key.trim().toLowerCase()))) {
     return undefined;

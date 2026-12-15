@@ -27,8 +27,9 @@ describe("resolveRoutePreview", () => {
     const request = createRequest({ name: "Get", method: "GET", url: "{{baseUrl}}/users/{{id}}" });
 
     expect(resolveRoutePreview(request, undefined, undefined, undefined, [])).toEqual({
-      url: "{{baseUrl}}/users/{{id}}",
-      missing: ["id"]
+      url: "",
+      missing: ["id"],
+      routeNeeded: true
     });
   });
 
@@ -36,8 +37,9 @@ describe("resolveRoutePreview", () => {
     const request = createRequest({ name: "Get", method: "GET", url: "{{baseUrl}}/users" });
 
     expect(resolveRoutePreview(request, undefined, undefined, undefined, [])).toEqual({
-      url: "{{baseUrl}}/users",
-      missing: []
+      url: "",
+      missing: [],
+      routeNeeded: true
     });
   });
 
@@ -45,8 +47,9 @@ describe("resolveRoutePreview", () => {
     const request = createRequest({ name: "Get", method: "GET", url: "{{baseURL}}/users" });
 
     expect(resolveRoutePreview(request, undefined, undefined, undefined, [])).toEqual({
-      url: "{{baseURL}}/users",
-      missing: []
+      url: "",
+      missing: [],
+      routeNeeded: true
     });
   });
 
@@ -76,5 +79,16 @@ describe("resolveRoutePreview", () => {
       url: "https://environment.example/api/users",
       missing: []
     });
+  });
+
+  it("does not expose protected variables, URL credentials, or configured query credentials in display text", () => {
+    const request = createRequest({ name: "Route preview", url: "https://demo:example@fixture.test/v1/{id}" });
+    request.pathParams.push({ id: "path", key: "id", value: "{{privateValue}}", enabled: true });
+    request.auth = { type: "apiKey", in: "query", key: "app", value: "demo-key" };
+    const environment = createEnvironment("Test");
+    environment.variables.push({ ...createEnvironmentVariable("privateValue", "sample value"), secret: true });
+    const preview = resolveRoutePreview(request, environment, undefined, undefined, []);
+    expect(preview.url).toBe("https://fixture.test/v1/[REDACTED]?app=[REDACTED]");
+    expect(preview.missing).toEqual([]);
   });
 });

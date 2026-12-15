@@ -168,35 +168,38 @@ export function CollectionsSidebar({
 
 export function WelcomeMain({
   onImport,
-  onNewCollection
+  onNewRequest
 }: {
   onImport(): void;
-  onNewCollection(): void;
+  onNewRequest(): void;
 }) {
+  const [showExample, setShowExample] = useState(false);
+  const [sampleResponse, setSampleResponse] = useState(false);
   return (
     <div className="welcome-main">
       <div className="home-empty">
         <FileJson size={32} />
         <h2>Welcome to Specfold</h2>
         <p>
-          Bring an API specification in, choose where it runs, then send a request.
-          Everything stays in your local workspace.
+          Create a request or import an API. Check the destination, send the request, and read the response below it.
         </p>
-        <ol className="home-empty__steps">
-          <li><strong>1. Import or create</strong><span>Start from OpenAPI, Postman, Insomnia, HAR, cURL, or a blank collection.</span></li>
-          <li><strong>2. Set the environment</strong><span>Add a base URL and any variables such as tokens or client IDs.</span></li>
-          <li><strong>3. Send and inspect</strong><span>Choose a request, run it, then save useful responses as examples.</span></li>
-        </ol>
         <div className="button-row">
           <button className="primary-button" onClick={onImport} type="button">
             <Import size={16} />
-            Import OpenAPI
+            Import API
           </button>
-          <button className="secondary-button" onClick={onNewCollection} type="button">
+          <button className="secondary-button" onClick={onNewRequest} type="button">
             <Plus size={16} />
-            New collection
+            New request
           </button>
+          <button className="secondary-button" aria-expanded={showExample} type="button" onClick={() => setShowExample(!showExample)}>Try example</button>
         </div>
+        {showExample && <section className="welcome-example" aria-label="Offline example">
+          <p>Offline example. Nothing is saved or sent over the network.</p>
+          <code>GET /health</code>{" "}
+          <button className="secondary-button" type="button" onClick={() => setSampleResponse(true)}>Simulate send</button>
+          {sampleResponse && <div role="status"><strong>Sample response · 200 OK</strong><pre>{'{ "status": "ok" }'}</pre></div>}
+        </section>}
       </div>
     </div>
   );

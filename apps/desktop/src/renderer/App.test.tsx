@@ -21,9 +21,10 @@ describe("renderer workflows", () => {
     const { user } = await renderApp();
     await user.click(screen.getByRole("button", { name: "Import" }));
     expect(await screen.findByRole("button", { name: "Open file" })).toBeTruthy();
+    await user.click(screen.getByText("Advanced options"));
     expect(screen.getByRole("button", { name: "Postman v3 folder" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Import from URL" })).toBeTruthy();
-    expect(screen.getByPlaceholderText(/Paste OpenAPI 3.x/)).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "API specification or collection" })).toBeTruthy();
   });
 
   it("requires confirmation before backup export and restore", async () => {
@@ -336,7 +337,7 @@ describe("renderer workflows", () => {
     await user.type(folderBaseUrl, "https://proxy-b.example.com/orders");
 
     await user.click(screen.getByRole("button", { name: "Editor" }));
-    await user.click(screen.getByRole("button", { name: /List orders/ }));
+    await user.click(screen.getByText("List orders", { exact: true }));
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     await waitFor(() => expect(api.sendRequest).toHaveBeenCalledTimes(1));
@@ -360,9 +361,9 @@ describe("renderer workflows", () => {
     workspace.collections.push(collection);
 
     const { user } = await renderApp(studioMock(workspace));
-    await user.click(screen.getByRole("button", { name: /List proxy items/ }));
+    await user.click(screen.getByText("List proxy items", { exact: true }));
 
-    expect(screen.getByText("Not configured")).toBeTruthy();
+    expect(screen.getByText("Destination not set")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Configure route" }));
 
     expect(await screen.findByRole("heading", { name: "Environments" })).toBeTruthy();
@@ -433,7 +434,7 @@ describe("renderer workflows", () => {
     expect(await screen.findByText(/Saved "ordersAccessToken" as the folder access token/i))
       .toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: /Protected orders/ }));
+    await user.click(screen.getByText("Protected orders", { exact: true }));
     await user.click(screen.getByRole("button", { name: "Auth" }));
     await user.click(screen.getByRole("button", { name: "Use folder token" }));
     expect((screen.getByRole("textbox", { name: "Token" }) as HTMLInputElement).value)

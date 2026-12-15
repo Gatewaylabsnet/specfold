@@ -4,6 +4,12 @@ import { folderMatchCount, requestMatches } from "./match";
 import { TreeRow } from "./TreeRow";
 import type { TreeContext } from "./types";
 
+export function collectionMatches(collection: Collection, query: string): boolean {
+  return !query || collection.name.toLowerCase().includes(query) ||
+    collection.requests.some((request) => requestMatches(request, query)) ||
+    collection.folders.some((folder) => folder.name.toLowerCase().includes(query) || folderMatchCount(folder, query) > 0);
+}
+
 export function CollectionNode({
   collection,
   context,
@@ -24,10 +30,6 @@ export function CollectionNode({
         (folder) => folder.name.toLowerCase().includes(query) || folderMatchCount(folder, query) > 0
       )
     : collection.folders;
-
-  if (query && visibleRootRequests.length === 0 && visibleFolders.length === 0) {
-    return null;
-  }
 
   const isActive = collection.id === context.activeCollectionId;
   const isRootDropTarget = context.dropHint === `collection:${collection.id}` && context.drag !== undefined;
@@ -58,14 +60,10 @@ export function CollectionNode({
           context.setDrag(undefined);
           context.setDropHint(undefined);
         }}
-        onSelect={() => {
-          if (isActive) {
-            onToggleExpanded();
-          } else {
-            context.onSelectCollection(collection.id);
-          }
-        }}
-        onToggleExpanded={onToggleExpanded}
+        onSelect={() => context.onSelectCollection(collection.id)}
+        onToggleExpanded={query ? undefined : onToggleExpanded}
+        onUpdateSchema={collection.openApi?.sourceFormat === "openapi3" && context.onUpdateSchema
+          ? () => context.onUpdateSchema?.(collection.id) : undefined}
         onRename={(name) => context.onRenameCollection(collection.id, name)}
         onDelete={() => context.onDeleteCollection(collection.id)}
       />
@@ -156,7 +154,7 @@ function FolderNode({
         onSelect={() => {
           context.onSelectFolder(folder.id, collectionId);
         }}
-        onToggleExpanded={hasChildren ? () => context.toggleFolderExpanded(folder.id) : undefined}
+        onToggleExpanded={hasChildren && !query ? () => context.toggleFolderExpanded(folder.id) : undefined}
         onRename={(name) => context.onRenameFolder(folder.id, name)}
         onDelete={() => context.onDeleteFolder(folder.id)}
         onDuplicate={() => context.onDuplicateFolder(folder.id)}

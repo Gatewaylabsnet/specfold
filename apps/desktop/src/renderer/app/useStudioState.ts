@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   checkOpenApiDocument, collectCollectionSecretWarnings, createEmptyWorkspace,
   exportCollectionToHttpFile, exportCollectionToOpenApiResult, exportCollectionToPostman,
-  findRequest, listOperations, looksLikeCurl, serializeCollectionJson,
+  findRequest, listOperations, looksLikeCurl, previewImportDocument, serializeCollectionJson,
   type ExportWarning, type GroupingStrategy,
   type ImportOperationSummary, type OpenApiCheckResult, type PostmanV3FolderSource, type ReimportDiff, type Workspace
 } from "@openapi-collection-studio/core";
@@ -31,6 +31,8 @@ export function useStudioState() {
   const [importUrl, setImportUrl] = useState("");
   const [isFetchingImport, setIsFetchingImport] = useState(false);
   const [importOperations, setImportOperations] = useState<ImportOperationSummary[]>([]);
+  const [detectedSource, setDetectedSource] = useState<{ text: string; label?: string; count?: number; collections?: number; issue?: string }>();
+  const importDetection = !postmanFolderSource && detectedSource?.text === importText ? detectedSource : undefined;
   const [selectedImportKeys, setSelectedImportKeys] = useState<Set<string>>(new Set());
   // Anchor index for Shift-click range selection in the import operations list.
   const lastImportIndexRef = useRef<number | null>(null);
@@ -51,6 +53,7 @@ export function useStudioState() {
   const [savedBackupPath, setSavedBackupPath] = useState("");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [secureStorageAvailable, setSecureStorageAvailable] = useState(true);
   const saveTimer = useRef<number>();
@@ -68,7 +71,7 @@ export function useStudioState() {
   // Auto-dismiss transient banners (copied cURL, saved variable, etc.) so they
   // do not linger. The user can also close them with the x button.
   useEffect(() => {
-    if (!notice) {
+    if (!notice || !/^(?:Import complete|Copied\b|Saved\b|Opened\b)/.test(notice)) {
       return;
     }
     const timer = window.setTimeout(() => setNotice(undefined), 5000);
@@ -76,7 +79,9 @@ export function useStudioState() {
   }, [notice]);
 
   useEffect(() => {
+    let active = true;
     window.studio.loadWorkspace().then((result) => {
+      if (!active) return;
       generation.current = result.generation ?? 0;
       setWorkspace(result.workspace);
       setSecureStorageAvailable(result.secureStorageAvailable);
@@ -90,7 +95,14 @@ export function useStudioState() {
       }
       setLoaded(true);
     });
-    window.studio.loadSettings().then(setSettings);
+    void window.studio.loadSettings().then((savedSettings) => {
+      if (!active) return;
+      setSettings(savedSettings);
+      setSettingsLoaded(true);
+    }).catch(() => {
+      if (active) setNotice("Settings could not be read. Sensitive responses will stay masked by default.");
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -145,15 +157,19 @@ export function useStudioState() {
       if (postmanFolderSource || !importText.trim() || looksLikeCurl(importText)) {
         setImportOperations([]);
         setSelectedImportKeys(new Set());
+        setDetectedSource(undefined);
         return;
       }
       try {
-        const operations = listOperations(importText);
+        const preview = previewImportDocument(importText);
+        const operations = preview.kind === "openapi3" || preview.kind === "swagger2" ? listOperations(importText) : [];
         setImportOperations(operations);
         setSelectedImportKeys(new Set(operations.map((operation) => operation.key)));
-      } catch {
+        setDetectedSource({ text: importText, label: preview.label, count: preview.requestCount, collections: preview.collectionCount });
+      } catch (error) {
         setImportOperations([]);
         setSelectedImportKeys(new Set());
+        setDetectedSource({ text: importText, issue: error instanceof Error ? error.message : "Unsupported import source." });
       }
     }, 250);
     return () => window.clearTimeout(timer);
@@ -301,7 +317,7 @@ export function useStudioState() {
     selectedRequestId, setSelectedRequestId, requestTab, setRequestTab, response, setResponse,
     responseHistory, setResponseHistory, isSending, setIsSending, importText, setImportText,
     postmanFolderSource, setPostmanFolderSource, postmanFolderPath, setPostmanFolderPath,
-    importUrl, setImportUrl, isFetchingImport, setIsFetchingImport, importOperations,
+    importUrl, setImportUrl, isFetchingImport, setIsFetchingImport, importOperations, importDetection,
     setImportOperations, selectedImportKeys, setSelectedImportKeys, lastImportIndexRef,
     grouping, setGrouping, importVariablesAsEnvironment, setImportVariablesAsEnvironment,
     importError, setImportError, importSummary, setImportSummary, importWarnings, setImportWarnings,
@@ -310,7 +326,7 @@ export function useStudioState() {
     setIncludeAllComponents, includeExamples, setIncludeExamples, pruneUnusedComponents,
     setPruneUnusedComponents, preferSourceOperation, setPreferSourceOperation, savedExportPath,
     setSavedExportPath, savedBackupPath, setSavedBackupPath, saveStatus, setSaveStatus,
-    settings, setSettings, notice, setNotice, activeCollection, activeRequestLocation,
+    settings, setSettings, settingsLoaded, notice, setNotice, activeCollection, activeRequestLocation,
     activeRequest, activeEnvironment, exportResult, exportContent, mutateWorkspace, saveWorkspaceNow,
     resetWorkspaceSaveQueue, replaceSavedWorkspace, secureStorageAvailable, setSecureStorageAvailable };
 }

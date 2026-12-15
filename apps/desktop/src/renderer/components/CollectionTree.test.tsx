@@ -103,7 +103,7 @@ describe("collection tree", () => {
     expect(onRenameCollection).toHaveBeenCalledWith(second.id, "Renamed API");
   });
 
-  it("collapses an active collection from its row as well as its disclosure button", async () => {
+  it("selects from the label and collapses only from the disclosure button", async () => {
     const collection = createCollection("Active API");
     collection.requests.push(createRequest({ name: "List records", method: "GET", url: "/records" }));
     const noop = vi.fn();
@@ -129,9 +129,16 @@ describe("collection tree", () => {
 
     await user.click(screen.getByRole("button", { name: "Active API" }));
 
+    expect(noop).toHaveBeenCalledWith(collection.id);
+    expect(screen.getByText("List records")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Collapse Active API" }));
     expect(screen.getByRole("button", { name: "Expand Active API" })).toBeTruthy();
     expect(screen.queryByText("List records")).toBeNull();
-    expect(noop).not.toHaveBeenCalled();
+    expect(noop).toHaveBeenCalledTimes(1);
+    await user.type(screen.getByRole("textbox", { name: "Search requests" }), "not found");
+    expect(screen.getByRole("status").textContent).toMatch(/No matching/);
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.queryByText("List records")).toBeNull();
   });
 
   it("fires selected folder row actions without treating them as row selection", async () => {
@@ -164,8 +171,10 @@ describe("collection tree", () => {
       onSelectRequest={noop}
     />);
 
-    await user.click(screen.getByTitle("Duplicate New Folder"));
-    await user.click(screen.getByTitle("Delete New Folder"));
+    await user.click(screen.getByTitle("Actions for New Folder"));
+    await user.click(screen.getByRole("button", { name: "Duplicate item" }));
+    await user.click(screen.getByTitle("Actions for New Folder"));
+    await user.click(screen.getByRole("button", { name: "Delete item" }));
 
     expect(onDuplicateFolder).toHaveBeenCalledWith(folder.id);
     expect(onDeleteFolder).toHaveBeenCalledWith(folder.id);

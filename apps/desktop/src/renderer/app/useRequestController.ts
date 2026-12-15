@@ -16,7 +16,7 @@ import type { ResponseState } from "./types";
 import type { StudioState } from "./useStudioState";
 import type { WorkspaceController } from "./useWorkspaceController";
 import { useSettingsUpdates } from "./useSettingsUpdates";
-import { prepareCollectionTokenCapture } from "./collectionTokenCapture";
+import { reviewCollectionTokenCapture } from "./collectionTokenCapture";
 
 export function useRequestController(state: StudioState, workspaceController: WorkspaceController) {
   const { workspace, setWorkspace, loaded, setLoaded, screen, setScreen,
@@ -58,35 +58,37 @@ export function useRequestController(state: StudioState, workspaceController: Wo
     sendInFlight.current = true;
     setIsSending(true);
     setResponse(undefined);
+    const record = (response: ResponseState) => {
+      const current = latest.current;
+      if (current.workspace.id !== workspace.id) return;
+      const result = { ...response, sourceEnvironmentId: activeEnvironment?.id };
+      if (current.activeCollectionId === activeCollection?.id && current.selectedRequestId === requestId) setResponse(result);
+      setResponseHistory((history) => ({
+        ...history,
+        [requestId]: [{ at: new Date().toISOString(), response: result }, ...(history[requestId] ?? [])].slice(0, MAX_HISTORY_PER_REQUEST)
+      }));
+    };
     const folderPath = activeRequestLocation?.folderPath.map(({ baseUrl, accessTokenVariable }) => ({ baseUrl, accessTokenVariable }));
     try {
       const response = await window.studio.sendRequest(activeRequest, activeEnvironment, activeCollection, folderPath);
       const result: ResponseState = { ...response };
       const current = latest.current;
       if (response.tokenIssuerOrigin && activeCollection && activeEnvironment && !activeCollection.autoTokenCaptureDisabled) {
-        const next = current.workspace === workspace && current.secure
-          ? prepareCollectionTokenCapture(workspace, activeCollection.id, activeEnvironment.id, requestId, response.tokenIssuerOrigin, response.rawBody)
-          : undefined;
+        const capture = current.workspace !== workspace ? { reason: "The workspace changed while the request was running." } :
+          !current.secure ? { reason: "OS secure storage is unavailable." } :
+            reviewCollectionTokenCapture(workspace, activeCollection.id, activeEnvironment.id, requestId, response.tokenIssuerOrigin, response.rawBody);
+        const next = capture.workspace;
         if (next) {
           setWorkspace((value) => value === workspace ? next : value);
           setSaveStatus("dirty");
         }
         result.collectionTokenCapture = next ? "saved" : "skipped";
+        result.collectionTokenCaptureDetail = capture.reason;
       }
-      // A response belongs to the request that was actually sent.
-      if (current.activeCollectionId === activeCollection?.id && current.selectedRequestId === requestId) setResponse(result);
-      if (!result.error && current.workspace.id === workspace.id) {
-        setResponseHistory((history) => ({
-          ...history,
-          [requestId]: [{ at: new Date().toISOString(), response: result }, ...(history[requestId] ?? [])].slice(0, MAX_HISTORY_PER_REQUEST)
-        }));
-      }
+      record(result);
     } catch {
-      const current = latest.current;
-      if (current.activeCollectionId === activeCollection?.id && current.selectedRequestId === requestId) {
-        setResponse({ status: 0, statusText: "Request failed", durationMs: 0, sizeBytes: 0, headers: {}, body: "", rawBody: "",
-          error: "The desktop could not send this request." });
-      }
+      record({ status: 0, statusText: "Request failed", durationMs: 0, sizeBytes: 0, headers: {}, body: "", rawBody: "",
+        error: "The desktop could not send this request." });
     } finally {
       sendInFlight.current = false;
       setIsSending(false);
@@ -201,57 +203,56 @@ export function useRequestController(state: StudioState, workspaceController: Wo
 
   const updateSettings = useSettingsUpdates(settings, setSettings, setNotice);
 
-  const assignResponseValue = (path: string, variableName: string, folderId?: string) => {
-    if (!response || !variableName.trim()) {
+  const assignResponseValue = (source: ResponseState, path: string, name: string, secret: boolean, folderId?: string) => {
+    const variableName = name.trim();
+    if (source.error || !variableName) return;
+    const environmentId = activeEnvironment?.id;
+    if (!environmentId || source.sourceEnvironmentId !== environmentId) {
+      setNotice("Switch to the environment that produced this response before assigning a value.");
       return;
     }
-    const extracted = extractJsonPath(response.rawBody || response.body, path);
+    if ((secret || folderId) && !state.secureStorageAvailable) {
+      setNotice("OS secure storage is required before saving a credential.");
+      return;
+    }
+    const extracted = extractJsonPath(source.rawBody || source.body, path);
     if (extracted === undefined) {
       setNotice(`Could not find "${path}" in the response body.`);
       return;
     }
     const value = typeof extracted === "string" ? extracted : JSON.stringify(extracted);
     mutateWorkspace((draft) => {
-      let environment = draft.environments.find(
-        (candidate) => candidate.id === draft.activeEnvironmentId
-      );
-      if (!environment) {
-        environment = createEnvironment("Local");
-        draft.environments.push(environment);
-        draft.activeEnvironmentId = environment.id;
-      }
+      const environment = draft.environments.find((candidate) => candidate.id === environmentId);
+      if (!environment || draft.activeEnvironmentId !== environmentId) return;
+      const collection = draft.collections.find((candidate) => candidate.id === activeCollection?.id);
+      const folder = folderId && collection ? findFolder(collection, folderId) : undefined;
+      if (folderId && !folder) return;
       const existing = environment.variables.find((variable) => variable.name === variableName);
       if (existing) {
         existing.value = value;
-        if (folderId) existing.secret = true;
+        if (secret || folderId) existing.secret = true;
       } else {
         const variable = createEnvironmentVariable(variableName, value);
-        if (folderId) variable.secret = true;
+        if (secret || folderId) variable.secret = true;
         environment.variables.push(variable);
       }
-      if (folderId && activeCollection) {
-        const collection = draft.collections.find(
-          (candidate) => candidate.id === activeCollection.id
-        );
-        const folder = collection ? findFolder(collection, folderId) : undefined;
-        if (folder) folder.accessTokenVariable = variableName;
-      }
+      if (folder) folder.accessTokenVariable = variableName;
     });
     setNotice(
       folderId
-        ? `Saved "${variableName}" as the folder access token in the ${activeEnvironment ? "active" : "new"} environment.`
-        : `Saved "${variableName}" to the ${activeEnvironment ? "active" : "new"} environment.`
+        ? `Saved "${variableName}" as the folder access token in the active environment.`
+        : `Saved "${variableName}" to the active environment.`
     );
   };
 
-  const saveResponseAsExample = (responseToSave: ResponseState) => {
+  const saveResponseAsExample = (responseToSave: ResponseState, sensitive = false) => {
     if (!activeRequest || responseToSave.error) {
       return;
     }
     const contentType = Object.entries(responseToSave.headers).find(
       ([name]) => name.toLowerCase() === "content-type"
     )?.[1];
-    const includesSensitiveData = /(?:authorization|api[_-]?key|access[_-]?token|client[_-]?secret|password)/i.test(
+    const includesSensitiveData = sensitive || /(?:authorization|api[_-]?key|access[_-]?token|client[_-]?secret|password)/i.test(
       `${JSON.stringify(responseToSave.headers)}\n${responseToSave.rawBody}`
     );
     if (

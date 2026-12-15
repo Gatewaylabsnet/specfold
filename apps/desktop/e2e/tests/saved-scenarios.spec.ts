@@ -60,7 +60,7 @@ test("saved scenarios survive restart, require fresh consent and compare content
     return JSON.parse(content);
   }
     let page = await launch();
-    await page.getByRole("button", { name: "Test workflow", exact: true }).click();
+    await page.getByRole("button", { name: "Guided tests", exact: true }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByText("No-code response rules (0)", { exact: true }).click();
     await page.getByLabel("Rule JSON pointer").fill("/id");
@@ -88,7 +88,7 @@ test("saved scenarios survive restart, require fresh consent and compare content
     await app!.close(); app = undefined;
     console.info("Scenario fixture: first desktop stopped");
     page = await launch();
-    await page.getByRole("button", { name: "Test workflow", exact: true }).click();
+    await page.getByRole("button", { name: "Guided tests", exact: true }).click();
     await page.getByText("Saved scenarios & safe history", { exact: true }).click();
     await page.getByRole("button", { name: "Preview scenario 1", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Test preview", exact: true })).toBeVisible();

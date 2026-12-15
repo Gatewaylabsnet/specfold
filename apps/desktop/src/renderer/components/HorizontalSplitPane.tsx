@@ -9,15 +9,18 @@ const DEFAULT_TOP_PERCENT = Math.round(DEFAULT_TOP_RATIO * 100);
 export function HorizontalSplitPane({
   top,
   bottom,
+  prioritizeBottom = false,
   label = "Resize request and response panels"
 }: {
   top: ReactNode;
   bottom: ReactNode;
+  prioritizeBottom?: boolean;
   label?: string;
 }) {
   const containerRef = useRef<HTMLElement>(null);
   const draggingRef = useRef(false);
-  const [topPercent, setTopPercent] = useState(DEFAULT_TOP_PERCENT);
+  const [manualPercent, setTopPercent] = useState<number>();
+  const topPercent = manualPercent ?? (prioritizeBottom ? 51 : DEFAULT_TOP_PERCENT);
 
   const bounds = () => {
     const height = containerRef.current?.getBoundingClientRect().height ?? 0;
@@ -38,7 +41,7 @@ export function HorizontalSplitPane({
   };
 
   const reset = () => {
-    setTopPercent(DEFAULT_TOP_PERCENT);
+    setTopPercent(undefined);
   };
 
   const style = { "--split-pane-top-height": `${topPercent}%` } as CSSProperties;

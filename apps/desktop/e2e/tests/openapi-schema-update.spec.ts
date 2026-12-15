@@ -86,6 +86,7 @@ test("desktop and MCP update the synthetic MKK contract without rewriting saved 
     expect(baseline.environments[0].variables[0].value).toMatch(/^enc:v1:/);
     // Import UI preview works without turning on AI connections; rejecting it is inert.
     await page.getByLabel("Import", { exact: true }).click();
+    await page.getByText("Advanced options", { exact: true }).click();
     await page.getByRole("button", { name: "Update schemas and keep request data" }).click();
     await page.getByLabel("Updated OpenAPI document").fill(source(false));
     await page.getByLabel("Existing OpenAPI collection").selectOption(target.id);
@@ -158,6 +159,7 @@ test("desktop and MCP update the synthetic MKK contract without rewriting saved 
     const reopenedBaseline = await readWorkspace();
     await reopenedPage.evaluate(async () => { await window.studio.saveSettings({ ...await window.studio.loadSettings(), agentEnabled: false }); });
     await reopenedPage.getByLabel("Import", { exact: true }).click();
+    await reopenedPage.getByText("Advanced options", { exact: true }).click();
     await reopenedPage.getByRole("button", { name: "Update schemas and keep request data" }).click();
     await reopenedPage.getByLabel("Updated OpenAPI document").fill(source(false, 3, "2"));
     await reopenedPage.getByLabel("Existing OpenAPI collection").selectOption(target.id);

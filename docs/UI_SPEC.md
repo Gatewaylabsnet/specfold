@@ -6,20 +6,24 @@ The top bar shows the workspace name, active connection profile, and save state.
 
 ## Import
 
-Users can open a supported file, select a Postman v3 folder, fetch an HTTP(S) URL, or paste a document/cURL command. Detected operations can be selected individually or by range before import. Grouping choices are tags, first path segment, and single folder. Preview and error messages identify the detected format. Import Doctor lists non-destructive importer warnings before Import. Users can create a new collection or choose a safe update destination; a preview reports matched, new, and retained requests.
+First launch offers **New request**, **Import API**, and **Try example**. The example is an offline simulation and does not save or send a request.
+
+Open a file, fetch an HTTP(S) URL, or paste a document/cURL command. Import review shows the destination and detected request count; operations can be selected individually or by range. Advanced options contain the Postman v3 folder picker, source variables, and grouping. Import Doctor surfaces non-destructive warnings. Use the collection actions menu to update OpenAPI schemas while keeping saved request data.
 
 ## Editor
 
-- Collection tree supports multiple expanded collections, search, inline rename, duplicate/delete, active collection color, and request/folder drag-and-drop.
-- Request editor exposes method, URL, request name, destination folder, Params, Auth, Headers, and Body.
+- Collection and folder labels select; disclosure arrows expand or collapse. Search opens matching branches temporarily without changing the prior expansion state. Row actions retain rename, duplicate/delete and, for collections, schema update.
+- The editor shows method, URL, Send, name, and the Params, Auth, Headers, and Body tabs. Request actions contain move and copy as cURL.
 - Body modes are None, JSON, Text, Form data, and URL encoded. Form data uses accessible text/file rows with Choose, Replace, Clear, media-type, enabled, and remove controls; duplicate field names are allowed.
 - File rows show a clear re-selection state after restart/import/restore, and the editor explains that Specfold generates the multipart boundary automatically.
-- The request editor shows the resolved outgoing URL or the missing environment variable names before Send, and offers copy for the resolved URL.
-- Response panel exposes body, headers, raw text, history, timing/size, response-to-environment assignment, copy for the visible representation, security-confirmed Save example, and persistent A−/A+ response text sizing.
-- A visible horizontal separator resizes the request and response panels by pointer or keyboard; double-click restores the default split.
+- One destination summary shows the resolved address, source, and current Auth, or the settings required to send. Credential values are masked in the address preview and its copy action. An absolute URL does not need a separate base URL.
+- The response panel shows the latest attempt, including local validation and transport failures. History is explicitly selected. Response-value actions use the selected response and require its original environment to be active.
+- On first open without a saved preference, Specfold asks whether sensitive Auth responses should open masked or original. They stay masked until the user chooses. **Settings → Appearance → Sensitive response display** changes the saved choice. The user can still switch views per response. Ordinary Copy masks credentials; **Copy original** requires confirmation.
+- A horizontal separator resizes the panes. Unless manually resized, the response gets additional room after Send; double-click resets to this adaptive default.
 - Collection base URL remains editable with or without a selected request.
 - Selecting a folder exposes its optional base URL, inherited parent/collection hint, and subtree override behavior.
 - A folder may reference an environment secret as its access-token variable. Child folders inherit the nearest reference; bearer auth shows **Use folder token** when one is available.
+- **Do not inherit auth** disables automatic collection Bearer for this request only. Explicit headers are not changed. **Open token request** opens the known issuer without sending anything.
 - JSON response assignment can save a field as the current folder's access token, creating or updating the folder-specific secret variable in the active environment.
 
 ## Environments
@@ -42,5 +46,5 @@ Request execution requires a separate setting. Choose native consent per request
 
 ## Responsive Gate
 
-Desktop and narrow layouts must avoid horizontal viewport overflow. Release QA checks at least 1100x720, 1366x768, and 1920x1080, including long tree labels, Import, Settings, and response content.
+Desktop layouts must avoid horizontal viewport overflow. Release QA checks at least 1100x720, 1366x768, and 1920x1080. At the default split after Send, the first three lines of a masked Auth response should be readable without scrolling in Light, Dark, and System appearance.
 Multipart rows switch to a stacked card layout instead of forcing horizontal viewport overflow.

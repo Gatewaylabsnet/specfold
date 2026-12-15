@@ -5,11 +5,12 @@ import {
   looksLikeCurl, parseCurlCommand, requestToCurl, findFolder, findRequest, flattenFolders, flattenRequests,
   applySafeReimport, importDocument, importPostmanV3Folder, listOperations, previewImportDocument, previewSafeReimport,
   previewPostmanV3Folder, relocateFolder, relocateRequest, removeFolder, removeRequest,
-  serializeCollectionJson,
+  serializeCollectionJson, stableRequestKey,
   type ApiRequest, type Collection, type Environment, type ExportWarning, type GroupingStrategy,
   type ImportOperationSummary, type OpenApiCheckResult, type PostmanV3FolderSource, type Workspace
 } from "@openapi-collection-studio/core";
 import { applyEnvironmentBaseUrlToCollection, firstRequestId } from "./helpers";
+import { maskRouteAddress } from "./routing";
 import type { StudioState } from "./useStudioState";
 import type { WorkspaceController } from "./useWorkspaceController";
 
@@ -19,7 +20,7 @@ export function useImportController(state: StudioState, workspaceController: Wor
     selectedRequestId, setSelectedRequestId, requestTab, setRequestTab, response, setResponse,
     responseHistory, setResponseHistory, isSending, setIsSending, importText, setImportText,
     postmanFolderSource, setPostmanFolderSource, postmanFolderPath, setPostmanFolderPath,
-    importUrl, setImportUrl, isFetchingImport, setIsFetchingImport, importOperations,
+    importUrl, setImportUrl, isFetchingImport, setIsFetchingImport, importOperations, importDetection,
     setImportOperations, selectedImportKeys, setSelectedImportKeys, lastImportIndexRef,
     grouping, setGrouping, importVariablesAsEnvironment, setImportVariablesAsEnvironment,
     importError, setImportError, importSummary, setImportSummary, importWarnings, setImportWarnings,
@@ -166,7 +167,7 @@ export function useImportController(state: StudioState, workspaceController: Wor
         const request = parseCurlCommand(importText);
         setImportWarnings([]);
         setImportDiff(undefined);
-        setImportSummary(`cURL command: ${request.method} ${request.url}`);
+        setImportSummary(`cURL command: ${request.method} ${maskRouteAddress(request.url, activeEnvironment)}`);
       } catch (error) {
         setImportSummary("");
         setImportError(error instanceof Error ? error.message : String(error));
@@ -179,7 +180,7 @@ export function useImportController(state: StudioState, workspaceController: Wor
       const preview = previewImportDocument(importText);
       const analyzed = importDocument(importText, { grouping });
       setImportWarnings(analyzed.warnings);
-      setImportDiffFor(analyzed.collections[0]);
+      setImportDiffFor(analyzed.collections.length === 1 ? analyzed.collections[0] : undefined);
       const version = preview.version ? ` ${preview.version}` : "";
       setImportSummary(
         `${preview.label}${version} ${preview.format.toUpperCase()} - ${preview.requestCount} requests in ${preview.containerCount} ${preview.containerLabel}`
@@ -194,11 +195,14 @@ export function useImportController(state: StudioState, workspaceController: Wor
 
   const importCurl = () => {
     const request = parseCurlCommand(importText);
-    if (activeCollection) {
-      mutateCollection(activeCollection.id, (collection) => {
+    request.name = `${request.method} ${maskRouteAddress(request.url, activeEnvironment)}`;
+    const target = workspace.collections.find(({ id }) => id === importTargetCollectionId);
+    if (importTargetCollectionId && !target) throw new Error("The selected import destination no longer exists.");
+    if (target) {
+      mutateCollection(target.id, (collection) => {
         collection.requests.push(request);
       });
-      setSelectedFolderId(undefined);
+      setActiveCollectionId(target.id);
     } else {
       const collection = createCollection("Imported Requests");
       applyEnvironmentBaseUrlToCollection(collection, activeEnvironment);
@@ -208,9 +212,11 @@ export function useImportController(state: StudioState, workspaceController: Wor
       });
       setActiveCollectionId(collection.id);
     }
+    setResponse(undefined);
+    setSelectedFolderId(undefined);
     setSelectedRequestId(request.id);
     setImportSummary(`Imported cURL request: ${request.name}`);
-    setNotice("Import complete — 1 request added to the active collection.");
+    setNotice(`Import complete — 1 request added to "${target?.name ?? "Imported Requests"}".`);
     setScreen("editor");
   };
 
@@ -225,7 +231,11 @@ export function useImportController(state: StudioState, workspaceController: Wor
         importCurl();
         return;
       }
-      if (importOperations.length > 0 && selectedImportKeys.size === 0) {
+      if (!postmanFolderSource && !importDetection?.label) {
+        setImportError(importDetection?.issue ?? "Wait for Specfold to finish reading the source.");
+        return;
+      }
+      if (importOperations.length > 0 && !postmanFolderSource && selectedImportKeys.size === 0) {
         setImportError("Select at least one operation to import.");
         return;
       }
@@ -247,21 +257,28 @@ export function useImportController(state: StudioState, workspaceController: Wor
       const target = importTargetCollectionId
         ? workspace.collections.find((candidate) => candidate.id === importTargetCollectionId)
         : undefined;
-      const canUpdate = Boolean(target && imported.collections.length === 1);
-      const diff = canUpdate ? previewSafeReimport(target!, collection, { semantic: true }) : undefined;
+      if (importTargetCollectionId && !target) throw new Error("The selected import destination no longer exists.");
+      if (target && imported.collections.length !== 1) throw new Error("This source contains multiple collections. Choose Create a new collection to import them.");
+      const diff = target ? previewSafeReimport(target, collection, { semantic: true }) : undefined;
+      const existing = target ? flattenRequests(target) : [];
+      const incomingFirst = flattenRequests(collection)[0]?.request;
+      const existingMatch = incomingFirst && existing.find(({ request }) => stableRequestKey(request) === stableRequestKey(incomingFirst));
+      const nextSelection = existing.find(({ request }) => request.id === selectedRequestId)?.request.id ??
+        existingMatch?.request.id ?? firstRequestId(collection) ?? (target && firstRequestId(target));
       const importedEnvironments = importVariablesAsEnvironment ? imported.environments : [];
       mutateWorkspace((draft) => {
-        if (canUpdate) {
-          const draftTarget = draft.collections.find((candidate) => candidate.id === target!.id);
+        if (target) {
+          const draftTarget = draft.collections.find((candidate) => candidate.id === target.id);
           if (draftTarget) applySafeReimport(draftTarget, collection);
         } else {
           draft.collections.push(...imported.collections);
         }
         draft.environments.push(...importedEnvironments);
       });
-      setActiveCollectionId(canUpdate ? target!.id : collection.id);
+      setActiveCollectionId(target?.id ?? collection.id);
       setSelectedFolderId(undefined);
-      setSelectedRequestId(firstRequestId(collection));
+      setResponse(undefined);
+      setSelectedRequestId(nextSelection);
       const importedRequestCount = imported.collections.reduce(
         (count, item) => count + flattenRequests(item).length,
         0
@@ -271,8 +288,8 @@ export function useImportController(state: StudioState, workspaceController: Wor
         0
       );
       const importOutcome = `${importedRequestCount} request${importedRequestCount === 1 ? "" : "s"} in ${importedFolderCount} folder${importedFolderCount === 1 ? "" : "s"}`;
-      const summary = canUpdate && diff
-        ? `Updated ${target!.name}: ${diff.matched} matched, ${diff.added} added; ${diff.retained} existing request(s) left untouched.`
+      const summary = target && diff
+        ? `Updated ${target.name}: ${diff.matched} matched, ${diff.added} added; ${diff.retained} existing request(s) left untouched.`
         : imported.collections.length === 1
           ? `Imported ${collection.name}: ${importOutcome}.`
           : `Imported ${imported.collections.length} collections: ${importOutcome}.`;

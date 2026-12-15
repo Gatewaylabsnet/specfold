@@ -15,6 +15,7 @@ export type AgentEvent = "changed" | "review" | AgentTokenCapture;
 
 export type ThemePreference = "system" | "light" | "dark";
 export type FontSizePreference = "compact" | "default" | "large";
+export type SensitiveResponseDisplay = "masked" | "original";
 export const APP_MENU_ACTIONS = [
   "import",
   "export",
@@ -30,6 +31,7 @@ export interface AppSettings {
   allowInsecureTls: boolean;
   theme: ThemePreference;
   fontSize: FontSizePreference;
+  sensitiveResponseDisplay?: SensitiveResponseDisplay;
   agentNetworkEnabled?: boolean;
   agentEnabled?: boolean;
   agentNetworkMode?: "ask" | "session";

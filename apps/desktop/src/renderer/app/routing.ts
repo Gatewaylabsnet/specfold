@@ -2,7 +2,11 @@ import {
   MissingVariablesError,
   flattenFolders,
   folderBaseUrl,
+  environmentToMap,
+  isCredentialName,
   prepareHttpRequest,
+  REDACTED,
+  resolveVariablesInText,
   type ApiRequest,
   type Collection,
   type Environment,
@@ -81,19 +85,58 @@ export function resolveRoutePreview(
   collection: Collection | undefined,
   folder: Folder | undefined,
   folderOptions: ReturnType<typeof flattenFolders>
-): { url: string; missing: string[] } {
+): { url: string; missing: string[]; routeNeeded?: true } {
   const folderPath = folder
     ? folderOptions.find((item) => item.folder.id === folder.id)?.path.map(({ baseUrl }) => ({ baseUrl })) ?? []
     : [];
   try {
-    return { url: prepareHttpRequest(request, environment, collection, folderPath).url, missing: [] };
+    const url = prepareHttpRequest(request, environment, collection, folderPath).url;
+    if (!/^https?:\/\//i.test(url)) return { url: "", missing: [], routeNeeded: true };
+    const variables = environmentToMap(environment, collection, folderPath);
+    const queryKey = request.auth.type === "apiKey" && request.auth.in === "query"
+      ? resolveVariablesInText(request.auth.key, variables).value : undefined;
+    return { url: maskRouteAddress(url, environment, queryKey), missing: [] };
   } catch (error) {
     if (error instanceof MissingVariablesError) {
       return {
-        url: request.url,
-        missing: error.variables.filter((variable) => !/^base(?:_|-)?url$/i.test(variable))
+        url: "",
+        missing: error.variables.filter((variable) => !/^base(?:_|-)?url$/i.test(variable)),
+        ...(error.variables.some((variable) => /^base(?:_|-)?url$/i.test(variable)) ? { routeNeeded: true as const } : {})
       };
     }
-    return { url: request.url, missing: [] };
+    return { url: "", missing: [], routeNeeded: true };
   }
+}
+
+/** Display and clipboard only. Never use this address as the transport URL. */
+export function maskRouteAddress(input: string, environment?: Environment, queryKey?: string): string {
+  let url: URL;
+  try { url = new URL(input); } catch { return input ? "Address not available" : ""; }
+  if (!/^https?:$/.test(url.protocol)) return "Address not available";
+  if (url.username || url.password) {
+    url.username = "";
+    url.password = "";
+    input = url.href;
+  }
+  const hide = (key: string) => isCredentialName(key) ||
+    /^(?:key|sig|signature|credential|auth|session[_-]?id)$/i.test(key) || key === queryKey;
+  const query = [...url.searchParams.entries()];
+  if (query.some(([key]) => hide(key))) {
+    url.search = new URLSearchParams(query.map(([key, value]) => [key, hide(key) ? REDACTED : value])).toString();
+    input = url.href;
+  }
+  const secrets = environment?.variables.filter(({ enabled, secret, name, value }) =>
+    enabled && value && (secret || isCredentialName(name))) ?? [];
+  const variables = environmentToMap(environment);
+  for (const { name, value } of secrets.sort((a, b) => b.value.length - a.value.length)) {
+    const resolved = resolveVariablesInText(`{{${name.trim()}}}`, variables).value;
+    for (const candidate of new Set([value, resolved].filter(Boolean))) {
+      const encoded = new URLSearchParams({ value: candidate }).toString().slice(6);
+      const path = new URLSearchParams({ value: candidate }).get("value") ?? "";
+      for (const spelling of new Set([encodeURIComponent(path), encoded, candidate].filter(Boolean))) {
+        input = input.split(spelling).join(REDACTED);
+      }
+    }
+  }
+  return input.replaceAll(encodeURIComponent(REDACTED), REDACTED);
 }

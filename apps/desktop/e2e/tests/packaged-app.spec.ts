@@ -75,7 +75,7 @@ test("imports a document, manages routing, sends a request, and exports it", asy
   await expect(page.locator(".source-textarea")).toHaveValue(/E2E Inventory API/);
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await expect(page.getByText("1/1 selected")).toBeVisible();
-  await page.getByRole("button", { name: /^Import \(1\)$/ }).click();
+  await page.getByRole("button", { name: /^Import 1 request$/ }).click();
 
   await expect(page.getByLabel("Request URL")).toHaveValue("{{baseUrl}}/v1/items");
   await page.getByLabel("Manage environments").click();
@@ -113,7 +113,6 @@ test("sends a multipart request with a native file-picker grant", async () => {
 
   await configureEnvironment(page, api.baseUrl);
   await page.getByLabel("Editor").click();
-  await page.getByRole("button", { name: "New collection", exact: true }).click();
   await page.getByRole("button", { name: "New request", exact: true }).click();
   await page.getByLabel("Method").selectOption("POST");
   await page.getByLabel("Request URL").fill("/v1/upload");
@@ -143,7 +142,7 @@ test("backs up, deletes, and restores the complete local workspace", async () =>
     window.prompt = () => "DELETE ALL";
   });
 
-  await page.getByRole("button", { name: "New collection", exact: true }).click();
+  await page.getByRole("button", { name: "New request", exact: true }).click();
   await waitForSaved(page);
   await page.getByLabel("Settings").click();
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -152,7 +151,7 @@ test("backs up, deletes, and restores the complete local workspace", async () =>
 
   await page.getByRole("button", { name: "Delete all data", exact: true }).click();
   await expect(page.locator(".notice-banner")).toContainText("All local data was deleted");
-  await expect(page.getByText("No collections yet. Import an OpenAPI document or create one.")).toBeVisible();
+  await expect(page.getByText("No collections yet. Import an API or create a request.")).toBeVisible();
 
   await page.getByLabel("Settings").click();
   await page.getByRole("button", { name: "Restore backup", exact: true }).click();

@@ -62,7 +62,7 @@ test("token selection reviews exact scope, keeps credentials private and starts 
     expect(auth.type).toBe("bearer");
     expect((await readFile(join(root, "workspace.json"), "utf8")).includes(token)).toBe(false);
     expect(serviceCalls).toBe(0);
-    await page.getByRole("button", { name: "Test workflow", exact: true }).click();
+    await page.getByRole("button", { name: "Guided tests", exact: true }).click();
     await expect(page.getByRole("combobox", { name: "Existing collection", exact: true })).toHaveValue(selected.id);
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.getByRole("combobox", { name: "Authentication", exact: true })).toHaveValue("bearer");

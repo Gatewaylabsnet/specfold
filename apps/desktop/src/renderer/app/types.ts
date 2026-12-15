@@ -24,6 +24,8 @@ export interface ResponseState {
   error?: string;
   tokenIssuerOrigin?: string;
   collectionTokenCapture?: "saved" | "skipped";
+  collectionTokenCaptureDetail?: string;
+  sourceEnvironmentId?: string;
 }
 
 export interface ResponseHistoryEntry { at: string; response: ResponseState; }

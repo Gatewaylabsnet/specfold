@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
-import { ChevronDown, ChevronRight, Copy, Pencil, Star, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
 import type { TreeContext } from "./types";
 
 export function TreeRow({
@@ -23,7 +23,8 @@ export function TreeRow({
   favorite,
   onToggleFavorite,
   onDelete,
-  onDuplicate
+  onDuplicate,
+  onUpdateSchema
 }: {
   id: string;
   className: string;
@@ -46,11 +47,14 @@ export function TreeRow({
   onToggleFavorite?(): void;
   onDelete(): void;
   onDuplicate?(): void;
+  onUpdateSchema?(): void;
 }) {
   const isEditing = context.editingId === id;
   const isSelected = /\bis-(active|selected)\b/.test(className);
   const [draft, setDraft] = useState(label);
   const inputRef = useRef<HTMLInputElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (isEditing) {
@@ -72,6 +76,10 @@ export function TreeRow({
   };
   const runAction = (event: MouseEvent<HTMLButtonElement>, action: () => void) => {
     event.stopPropagation();
+    if (menuOpen) {
+      setMenuOpen(false);
+      menuTrigger.current?.focus();
+    }
     action();
   };
 
@@ -81,6 +89,7 @@ export function TreeRow({
         "tree-row",
         onToggleExpanded ? "tree-row--expandable" : "",
         isSelected ? "tree-row--selected" : "",
+        menuOpen ? "tree-row--menu-open" : "",
         dropClass ?? ""
       ].filter(Boolean).join(" ")}
       draggable={draggable && !isEditing}
@@ -164,6 +173,16 @@ export function TreeRow({
             {badge && <span className="tree-row__badge">{badge}</span>}
           </button>
           <div className="tree-row__actions">
+            <div className="tree-row__menu"
+              onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false); }}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || !menuOpen) return;
+                setMenuOpen(false);
+                menuTrigger.current?.focus();
+              }}>
+            <button className="tree-action" aria-expanded={menuOpen} aria-label={`Actions for ${label}`} title={`Actions for ${label}`}
+              ref={menuTrigger} onClick={() => setMenuOpen(!menuOpen)} type="button"><MoreHorizontal size={16} /></button>
+            {menuOpen && <div className="tree-row__menu-content">
             <button
               aria-label="Rename item"
               className="tree-action"
@@ -173,7 +192,7 @@ export function TreeRow({
               title={`Rename ${label}`}
               type="button"
             >
-              <Pencil size={13} />
+              <Pencil size={13} /> Rename
             </button>
             {onDuplicate && (
               <button
@@ -185,9 +204,23 @@ export function TreeRow({
                 title={`Duplicate ${label}`}
                 type="button"
               >
-                <Copy size={13} />
+                <Copy size={13} /> Duplicate
               </button>
             )}
+            {onUpdateSchema && <button className="tree-action" type="button" onClick={(event) => runAction(event, onUpdateSchema)}>Update OpenAPI schemas</button>}
+            <button
+              aria-label="Delete item"
+              className="tree-action tree-action--danger"
+              draggable={false}
+              onClick={(event) => runAction(event, onDelete)}
+              onPointerDown={stopActionPointer}
+              title={`Delete ${label}`}
+              type="button"
+            >
+              <Trash2 size={13} /> Delete
+            </button>
+            </div>}
+            </div>
             {onToggleFavorite && (
               <button
                 aria-label={favorite ? "Unpin request" : "Pin request"}
@@ -201,17 +234,6 @@ export function TreeRow({
                 <Star fill={favorite ? "currentColor" : "none"} size={13} />
               </button>
             )}
-            <button
-              aria-label="Delete item"
-              className="tree-action tree-action--danger"
-              draggable={false}
-              onClick={(event) => runAction(event, onDelete)}
-              onPointerDown={stopActionPointer}
-              title={`Delete ${label}`}
-              type="button"
-            >
-              <Trash2 size={13} />
-            </button>
           </div>
         </>
       )}
