@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.15.0
+
+- Distinguish the latest request attempt from history and save the value from the selected response only in its source environment.
+- Respect the chosen cURL import destination and keep the selected request after a safe re-import.
+- Show one masked destination and Auth summary. Keep response content visible sooner after Send and let individual requests opt out of automatic collection auth.
+- Simplify first launch and import review, reveal collection actions on demand, and add navigation within Settings.
+- Choose on first open whether sensitive responses show a masked or original view. Specfold remembers the choice without changing clipboard safety.
+
+See the [release notes](docs/RELEASE_NOTES_v1.15.0.md) for the updated workflows and upgrade guidance.
+
 ## 1.14.0
 
 - Open the response above the token and variable controls after sending an Auth request. Hide detected sensitive values until revealed.

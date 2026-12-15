@@ -2,7 +2,7 @@
 
 **Specfold 1.12.0** adds reviewed token binding, saved scenarios, safe summary history, synthetic JSON drafts, bounded response rules and supported-subset contract differences. See [release scope and update/rollback limits](RELEASE_NOTES_v1.12.0.md).
 
-The desktop's **Test workflow** guides you through **Connection → Authentication → Test preview → Results**. It prepares a reviewable test selection from saved API definitions and documented inputs. An MCP client can use an already configured profile, but only a person in the desktop can approve its run.
+The desktop's **Guided tests** guides you through **Connection → Authentication → Test preview → Results**. It prepares a reviewable test selection from saved API definitions and documented inputs. An MCP client can use an already configured profile, but only a person in the desktop can approve its run.
 
 ## 1. Connection
 
